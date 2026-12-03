@@ -4,102 +4,492 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>八角 · 短线工作台</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2317252d'/%3E%3Cpath d='M9 22V10h7a4 4 0 010 8H9m0-4h9a4 4 0 010 8H9' fill='none' stroke='%23b9dfce' stroke-width='2'/%3E%3C/svg%3E">
+  <title>八角 · 持仓监控</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='11,3 21,3 29,11 29,21 21,29 11,29 3,21 3,11' fill='%23111315'/%3E%3Cpolygon points='12.5,8.5 19.5,8.5 23.5,12.5 23.5,19.5 19.5,23.5 12.5,23.5 8.5,19.5 8.5,12.5' fill='none' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳至主要内容</a>
-  <aside class="sidebar" aria-label="工作台导航">
-    <a class="brand" href="#positions" aria-label="八角工作台首页"><span class="brand-mark" aria-hidden="true">b.</span><span>八角</span></a>
-    <nav class="nav">
-      <a href="#positions" data-view="positions" aria-current="page"><span data-icon="portfolio"></span><span>持仓监控</span></a>
-      <a href="#picks" data-view="picks"><span data-icon="compass"></span><span>短线精选</span></a>
-      <a href="#logs" data-view="logs"><span data-icon="bell"></span><span>推送记录</span></a>
-      <a href="#settings" data-view="settings"><span data-icon="settings"></span><span>配置中心</span></a>
-    </nav>
-  </aside>
-  <div class="workspace">
-    <header class="topbar"><div class="breadcrumb">工作台 <span>/</span> <span id="breadcrumb-current">持仓监控</span></div><div class="topbar-right"><span id="connection-status" class="connection">等待连接</span><button class="icon-button" id="refresh-view" type="button" title="刷新当前视图" aria-label="刷新当前视图"><span data-icon="refresh"></span></button></div></header>
-    <main id="main" tabindex="-1">
-      <div class="page-heading"><div><h1 id="page-title">持仓监控</h1><p id="page-description" class="page-description">账户持仓与提醒设置</p></div><div class="heading-actions" id="heading-actions"></div></div>
 
-      <section id="view-positions" class="view" aria-label="持仓监控">
-        <div id="positions-error" class="message error" role="alert" hidden></div>
-        <div id="universe-note" class="message warning" role="status" hidden></div>
-        <div class="metrics" id="position-metrics" aria-live="polite">
-          <div class="metric"><span class="metric-label">监控中的持仓</span><strong id="metric-count">—</strong><span class="metric-note">仅显示有效持仓</span></div>
-          <div class="metric"><span class="metric-label">当前持仓市值 <span class="unit" id="metric-value-unit">按资产币种</span></span><strong class="numeric" id="metric-value">—</strong><span class="metric-note" id="metric-value-note">等待资产报价</span></div>
-          <div class="metric"><span class="metric-label">未实现盈亏 <span class="unit" id="metric-pnl-unit">按资产币种</span></span><strong class="numeric" id="metric-pnl">—</strong><span class="metric-note" id="metric-pnl-note">等待真实成本与报价</span></div>
+  <header class="shell-header">
+    <div class="shell-header-inner">
+      <div class="header-left">
+        <a class="brand" href="#positions" aria-label="八角持仓监控首页">
+          <svg class="brand-glyph" viewBox="0 0 24 24" aria-hidden="true">
+            <polygon points="7.8,2 16.2,2 22,7.8 22,16.2 16.2,22 7.8,22 2,16.2 2,7.8" fill="currentColor"></polygon>
+            <polygon points="9.4,7 14.6,7 17,9.4 17,14.6 14.6,17 9.4,17 7,14.6 7,9.4" fill="none" stroke="#ffffff" stroke-width="1.7"></polygon>
+          </svg>
+          <span class="brand-name">八角</span>
+        </a>
+        <nav class="top-nav" aria-label="主导航">
+          <a href="#positions" data-view="positions" aria-current="page">
+            <span>持仓</span>
+            <span class="nav-count" id="nav-position-count" hidden>0</span>
+          </a>
+          <a href="#logs" data-view="logs"><span>提醒记录</span></a>
+          <a href="#settings" data-view="settings"><span>设置</span></a>
+        </nav>
+      </div>
+
+      <div class="header-right">
+        <button type="button" id="connection-pill" class="status-pill" title="点击检查服务连接">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="connection-label">连接中</span>
+        </button>
+        <button type="button" class="icon-btn" id="refresh-view" title="刷新当前数据" aria-label="刷新当前数据">
+          <span data-icon="refresh"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="shell-main" tabindex="-1">
+    <!-- View 1: Positions -->
+    <section id="view-positions" class="view" aria-label="持仓监控">
+      <div class="view-bar">
+        <div class="view-title-group">
+          <h1>持仓监控</h1>
+          <span id="positions-updated" class="view-meta">等待读取</span>
         </div>
-        <div class="portfolio-layout">
-          <section class="panel portfolio-panel"><div class="panel-header"><div><h2>持仓一览</h2><p>成本与报价分别标注币种，估值非可成交价。</p></div><span class="badge neutral" id="position-count">待加载</span></div><div id="positions-content" aria-live="polite"><div class="state"><span class="loading-mark"></span><h3>正在读取持仓</h3><p>获取持仓与最新报价…</p></div></div></section>
+        <div class="view-actions">
+          <button type="button" class="btn" id="btn-sync-binance">
+            <span data-icon="sync"></span>
+            <span>同步币安</span>
+          </button>
+          <button type="button" class="btn btn-primary" id="btn-add-position">
+            <span data-icon="plus"></span>
+            <span>添加持仓</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="positions-error" class="banner banner-error" role="alert" hidden></div>
+      <div id="universe-note" class="banner banner-warning" role="status" hidden></div>
+
+      <section class="ledger-strip" aria-label="持仓汇总" aria-live="polite">
+        <div class="ledger-cell">
+          <span class="ledger-label">监控持仓</span>
+          <strong class="ledger-value numeric" id="summary-count">—</strong>
+          <span class="ledger-sub" id="summary-count-sub">等待加载</span>
+        </div>
+        <div class="ledger-cell">
+          <span class="ledger-label">当前市值</span>
+          <div class="ledger-stack" id="summary-value">
+            <strong class="ledger-value numeric">—</strong>
+          </div>
+          <span class="ledger-sub" id="summary-value-sub">按最新报价估算</span>
+        </div>
+        <div class="ledger-cell">
+          <span class="ledger-label">未实现盈亏</span>
+          <div class="ledger-stack" id="summary-pnl">
+            <strong class="ledger-value numeric">—</strong>
+          </div>
+          <span class="ledger-sub" id="summary-pnl-sub">仅统计同币种已知成本</span>
+        </div>
+        <div class="ledger-cell">
+          <span class="ledger-label">风控覆盖</span>
+          <strong class="ledger-value numeric" id="summary-guarded">—</strong>
+          <span class="ledger-sub" id="summary-guarded-sub">止盈 / 止损 / 阶梯</span>
         </div>
       </section>
 
-      <section id="view-picks" class="view" aria-label="短线精选" hidden>
-        <div id="picks-error" class="message error" role="alert" hidden></div>
-        <div id="analysis-config" class="config-indicators" aria-live="polite"></div>
-        <div class="analysis-toolbar"><div id="analysis-state" class="muted" role="status">正在读取研究状态…</div><label class="checkbox compact"><input type="checkbox" id="run-push"> 本次完成后推送</label></div>
-        <div id="run-message" class="message" role="status" hidden></div>
-        <div class="section-heading"><h2>最新短线候选 <span id="pick-count" class="count-text"></span></h2><button type="button" class="text-button" id="hide-all-picks">隐藏全部</button></div>
-        <div class="price-disclaimer"><span data-icon="info"></span><span>现价、目标与止损均为<strong>正股价格（USD）</strong>；代币 USDT 价位只是按比例换算的参考，不是币安可执行价格。按盈亏比从高到低排序，不代表收益概率。</span></div>
-        <div id="picks-content" class="picks-list" aria-live="polite"></div>
-        <div class="research-bottom"><section class="panel"><div class="panel-header"><div><h2>研究运行记录</h2><p>运行结果、诊断与通知投递分开记录</p></div></div><div id="runs-content" aria-live="polite"></div></section><section class="panel"><div class="panel-header"><div><h2>推荐复盘</h2><p>5 个交易日 · 对比 SPY · 历史表现不代表未来</p></div><button type="button" class="button small" id="update-reviews">更新复盘</button></div><div id="reviews-summary" class="summary-stats" aria-live="polite" hidden></div><div id="reviews-content" aria-live="polite"></div></section></div>
-        <details class="panel research-details"><summary>标的池</summary><div id="research-scope"></div></details>
-      </section>
+      <div class="table-toolbar" id="positions-toolbar">
+        <div class="segmented" role="tablist" aria-label="持仓分类筛选" id="positions-filter">
+          <button type="button" class="seg-btn" data-filter="all" aria-selected="true">全部 <span class="seg-count" data-count="all">0</span></button>
+          <button type="button" class="seg-btn" data-filter="token" aria-selected="false">代币 <span class="seg-count" data-count="token">0</span></button>
+          <button type="button" class="seg-btn" data-filter="equity" aria-selected="false">股票 <span class="seg-count" data-count="equity">0</span></button>
+          <button type="button" class="seg-btn" data-filter="attention" aria-selected="false">待处理 <span class="seg-count" data-count="attention">0</span></button>
+        </div>
 
-      <section id="view-logs" class="view" aria-label="推送记录" hidden>
-        <div id="logs-error" class="message error" role="alert" hidden></div>
-        <section class="panel"><div class="panel-header"><div><h2>通知投递日志</h2><p>仅成功状态表示已投递，失败记录不视为送达。</p></div><label class="filter-label" for="log-filter">投递状态<select id="log-filter"><option value="all">全部状态</option><option value="success">成功</option><option value="failed">失败</option></select></label></div><div id="logs-content" aria-live="polite"></div></section>
-      </section>
+        <div class="toolbar-controls">
+          <label class="search-field">
+            <span data-icon="search"></span>
+            <input type="search" id="positions-search" placeholder="搜索代码，如 NVDA" aria-label="搜索持仓代码">
+          </label>
+          <label class="select-field">
+            <span class="sr-only">排序方式</span>
+            <select id="positions-sort" aria-label="排序方式">
+              <option value="default">默认顺序</option>
+              <option value="pnl_desc">盈亏率：高到低</option>
+              <option value="pnl_asc">盈亏率：低到高</option>
+              <option value="value_desc">市值：高到低</option>
+              <option value="symbol_asc">代码：A 到 Z</option>
+            </select>
+          </label>
+        </div>
+      </div>
 
-      <section id="view-settings" class="view" aria-label="配置中心" hidden>
-        <div id="settings-error" class="message error" role="alert" hidden></div>
-        <div id="settings-loading" class="state"><span class="loading-mark"></span><h3>正在读取配置</h3></div>
-        <div id="settings-content" hidden>
-          <div class="settings-layout">
-            <form id="settings-form" class="settings-form">
-              <fieldset class="panel settings-section"><legend><span class="section-number">01</span> 美股行情与宏观数据</legend><div class="settings-intro"><p>Alpaca 提供美股日线、新闻与行情（只读，不下单）；FRED 为可选的宏观数据。</p><span id="alpaca-status" class="badge neutral">未读取</span></div><div class="form-grid"><div class="field"><label for="alpaca_api_key">Alpaca Key</label><input id="alpaca_api_key" name="alpaca_api_key" type="password" autocomplete="new-password" placeholder="留空保留已保存密钥"></div><div class="field"><label for="alpaca_secret_key">Alpaca Secret</label><input id="alpaca_secret_key" name="alpaca_secret_key" type="password" autocomplete="new-password" placeholder="留空保留已保存密钥"></div></div><div class="test-row"><button type="button" class="button small" data-test="alpaca">测试行情连接</button><span class="test-result" id="test-alpaca" role="status"></span></div><div class="settings-intro"><p>FRED API Key（可选）</p><span id="fred-status" class="badge neutral">未读取</span></div><div class="field"><label for="fred_api_key">FRED Key</label><input id="fred_api_key" name="fred_api_key" type="password" autocomplete="new-password" placeholder="留空保留已保存密钥"><span class="hint">密钥不会回填。测试时留空会使用已保存密钥。</span></div></fieldset>
-              <fieldset class="panel settings-section"><legend><span class="section-number">02</span> AI 服务</legend><div class="settings-intro"><p>短线分析由独立的 agent 容器通过 ChatGPT 订阅账号运行，仅调用只读行情工具。</p><div id="agent-status" class="agent-status" aria-live="polite"></div></div><div class="field"><label for="agent_model">分析模型</label><input id="agent_model" name="agent_model" type="text" maxlength="100" placeholder="留空使用默认模型"><span class="hint">留空 = agent 默认模型。</span></div><div class="test-row"><button type="button" class="button small" data-test="agent">测试 AI 服务</button><span class="test-result" id="test-agent" role="status"></span></div><div class="field"><label for="agent-credentials-file">ChatGPT 凭据（auth.json）</label><input id="agent-credentials-file" type="file" accept=".json,application/json"><span class="hint">在本机安装 pi 后运行 pi，输入 /login 选择 ChatGPT Plus/Pro (Codex) 完成登录，再上传 ~/.pi/agent/auth.json。</span></div><div class="test-row"><button type="button" class="button small" id="upload-credentials">上传 auth.json</button><span class="test-result" id="agent-upload-result" role="status"></span></div></fieldset>
-              <fieldset class="panel settings-section"><legend><span class="section-number">03</span> 通知渠道</legend><div class="field"><label for="feishu_webhook_url">飞书 Webhook</label><input id="feishu_webhook_url" name="feishu_webhook_url" type="password" autocomplete="new-password" placeholder="https://open.feishu.cn/…"></div><div class="test-row"><button type="button" class="button small" data-test="feishu">发送飞书测试</button><span class="test-result" id="test-feishu" role="status"></span></div><div class="field"><label for="wecom_webhook_url">企业微信 Webhook</label><input id="wecom_webhook_url" name="wecom_webhook_url" type="password" autocomplete="new-password" placeholder="https://qyapi.weixin.qq.com/…"></div><div class="test-row"><button type="button" class="button small" data-test="wecom">发送企微测试</button><span class="test-result" id="test-wecom" role="status"></span></div><details class="advanced"><summary>高级：飞书应用机器人</summary><p id="feishu-bot-status" class="hint"></p><div class="form-grid"><div class="field"><label for="feishu_app_id">App ID</label><input id="feishu_app_id" name="feishu_app_id" autocomplete="off"></div><div class="field"><label for="feishu_app_secret">App Secret</label><input id="feishu_app_secret" name="feishu_app_secret" type="password" autocomplete="new-password" placeholder="留空保留已保存密钥"></div></div><div class="test-row"><button type="button" class="button small" data-test="feishu_bot">测试应用连接</button><span class="test-result" id="test-feishu_bot" role="status"></span></div></details></fieldset>
-              <fieldset class="panel settings-section"><legend><span class="section-number">04</span> 调度与候选</legend><p class="settings-intro">启用后按所选时区在两个固定时间自动运行短线研究并推送。未找到合格机会时可返回零个候选。</p><label class="checkbox"><input id="ai_picks_push_enabled" name="ai_picks_push_enabled" type="checkbox">启用每日自动研究与推送</label><div class="form-grid"><div class="field"><label for="schedule_time_1">运行时间 1</label><input id="schedule_time_1" type="time" required><span class="hint">默认 09:00</span></div><div class="field"><label for="schedule_time_2">运行时间 2</label><input id="schedule_time_2" type="time"><span class="hint">默认 21:00，可留空</span></div><div class="field"><label for="ai_picks_push_timezone">调度时区</label><select id="ai_picks_push_timezone" name="ai_picks_push_timezone"><option value="Asia/Singapore">Asia/Singapore · 新加坡</option><option value="Asia/Shanghai">Asia/Shanghai · 上海</option><option value="America/New_York">America/New_York · 纽约</option></select></div><div class="field"><label for="analysis_top_n">最多候选数</label><input id="analysis_top_n" name="analysis_top_n" type="number" min="1" max="5" step="1" required><span class="hint">1–5 个，不保证每次都有机会</span></div><div class="field"><label for="agent_daily_session_limit">每日 AI 会话上限</label><input id="agent_daily_session_limit" name="agent_daily_session_limit" type="number" min="1" max="100" step="1" required><span class="hint">含持仓复核，达到上限后跳过分析</span></div><div class="field"><label for="analysis_horizon">研究周期</label><input id="analysis_horizon" value="1 周（5 个交易日）" readonly aria-readonly="true"><span class="hint">固定周期，不随配置改变</span></div></div></fieldset>
-              <fieldset class="panel settings-section"><legend><span class="section-number">05</span> 默认监控偏好</legend><div class="field"><label for="default_check_interval_hours">默认汇报周期（小时）</label><input id="default_check_interval_hours" name="default_check_interval_hours" type="number" min="0" max="168" step="any" required><span class="hint">0 只关闭定期汇报；收益监控需真实成本，单笔持仓可单独调整。</span></div><label class="checkbox"><input id="default_include_ai_analysis" name="default_include_ai_analysis" type="checkbox">默认在标的池内代币的持仓提醒后单独补充 AI 分析（不适用于 EQ 股票）</label><details class="advanced"><summary>高级：币安 MCP 地址</summary><div class="field"><label for="binance_mcp_url">MCP URL</label><input id="binance_mcp_url" name="binance_mcp_url" type="url"></div></details></fieldset>
-              <div class="settings-save"><span id="save-status" role="status">未保存的修改仅保留在当前页面</span><button type="submit" class="button primary" id="save-settings">保存配置 <span aria-hidden="true">↗</span></button></div>
-            </form>
-            <aside class="settings-aside"><section class="panel credentials-panel"><span class="eyebrow">ACCOUNT CONNECTION</span><h2>币安只读账户</h2><p>凭据独立验证并成对更新，不随常规配置提交。仅用于读取持仓，不提供下单功能。</p><div id="binance-status" class="badge neutral">未读取</div><div class="test-row"><button type="button" class="button small" data-test="binance">测试已保存连接</button><span class="test-result" id="test-binance" role="status"></span></div><details class="advanced"><summary>更换币安凭据</summary><form id="binance-form" autocomplete="off"><div class="field"><label for="new-binance-key">新 API Key</label><input id="new-binance-key" type="password" autocomplete="new-password" pattern="[A-Za-z0-9]{64}" minlength="64" maxlength="64" required><span class="hint">完整的 64 位字母与数字</span></div><div class="field"><label for="new-binance-secret">新 API Secret</label><input id="new-binance-secret" type="password" autocomplete="new-password" pattern="[A-Za-z0-9]{64}" minlength="64" maxlength="64" required></div><div class="field"><label for="current-binance-secret">当前 API Secret</label><input id="current-binance-secret" type="password" autocomplete="new-password"><span class="hint">远程更换必须填写；本地首次设置可留空。验证失败保留原凭据。</span></div><div id="binance-save-error" class="message error" role="alert" hidden></div><button type="submit" class="button" id="save-binance">验证并更新凭据</button></form></details></section><div class="privacy-note"><span data-icon="shield"></span><p>密钥不会保存在浏览器本地存储。留空的密钥字段保留服务器已有值。</p></div></aside>
+      <section class="surface-card" aria-live="polite">
+        <div id="positions-content">
+          <div class="empty-box">
+            <span class="spinner" aria-hidden="true"></span>
+            <p class="empty-title">正在读取持仓与实时报价…</p>
           </div>
         </div>
       </section>
-      <footer class="workspace-footer"><p>仅供研究，不构成投资建议。</p></footer>
-    </main>
-  </div>
+    </section>
 
-  <dialog id="position-dialog" aria-labelledby="position-dialog-title">
-    <form id="position-form">
-      <div class="dialog-header"><div><span class="eyebrow">POSITION SETUP</span><h2 id="position-dialog-title">添加持仓</h2></div><button type="button" class="icon-button" data-close-dialog aria-label="关闭持仓窗口"><span data-icon="close"></span></button></div>
-      <div class="dialog-body">
-        <div id="position-price-note" class="message info">请填写资产真实买入成本与数量，不要以现价或研究价格代填成本；保存仅监控，不下单。</div>
-        <div id="position-save-error" class="message error" role="alert" hidden></div>
-        <div class="field"><label for="position-symbol">资产（股票 / 代币对）</label><select id="position-symbol" required></select><span id="position-symbol-note" class="hint"></span></div>
-        <div class="form-grid">
-          <div class="field"><label id="position-cost-label" for="position-cost">买入成本（按资产币种）</label><input id="position-cost" type="number" min="0" step="any" required inputmode="decimal" aria-describedby="position-cost-note" placeholder="真实每单位买入成本"><span id="position-cost-note" class="hint"></span></div>
-          <div class="field"><label for="position-cost-currency">成本币种（原始付款币种）</label><select id="position-cost-currency" aria-describedby="position-cost-currency-note"><option value="USD">USD</option><option value="USDT">USDT</option><option value="USDC">USDC</option></select><span id="position-cost-currency-note" class="hint">仅 EQ 股票可选；代币仅 USDT。切换币种不是兑换，不会自动换算成本。</span></div>
-          <div class="field"><label for="position-quantity">持有数量</label><input id="position-quantity" type="number" min="0" step="any" required inputmode="decimal" placeholder="实际持有数量"></div>
-          <div class="field"><label id="position-target-label" for="position-target">止盈提醒价（按资产币种，可选）</label><input id="position-target" type="number" min="0" step="any" inputmode="decimal" placeholder="资产提醒阈值"></div>
-          <div class="field"><label id="position-stop-label" for="position-stop">止损提醒价（按资产币种，可选）</label><input id="position-stop" type="number" min="0" step="any" inputmode="decimal" placeholder="资产提醒阈值"></div>
-          <div class="field"><label for="position-interval">汇报周期（小时）</label><input id="position-interval" type="number" min="0" max="168" step="any" required><span class="hint">0 只关闭定期汇报；收益监控需真实成本，最高 168 小时。</span></div>
-          <div class="field"><label for="position-ladder">阶梯提醒（涨幅百分比，可选）</label><input id="position-ladder" type="text" placeholder="例如 5, 10"><span class="hint">以逗号分隔的正向涨幅，范围大于 0 至 1000；下跌风险使用止损价。</span></div>
+    <!-- View 2: Alert Logs -->
+    <section id="view-logs" class="view" aria-label="提醒记录" hidden>
+      <div class="view-bar">
+        <div class="view-title-group">
+          <h1>提醒记录</h1>
+          <span id="logs-count-meta" class="view-meta">最近 100 条投递记录</span>
         </div>
-        <label class="checkbox"><input id="position-ai" type="checkbox" aria-describedby="position-ai-note">提醒后单独补充 AI 分析</label><p id="position-ai-note" class="hint"></p>
+        <div class="view-actions">
+          <button type="button" class="btn" id="btn-refresh-logs">
+            <span data-icon="refresh"></span>
+            <span>刷新记录</span>
+          </button>
+        </div>
       </div>
-      <div class="dialog-footer"><button type="button" class="button" data-close-dialog>取消</button><button type="submit" class="button primary" id="save-position">保存持仓</button></div>
+
+      <div id="logs-error" class="banner banner-error" role="alert" hidden></div>
+
+      <div class="table-toolbar">
+        <div class="segmented" role="tablist" aria-label="投递状态筛选" id="logs-status-filter">
+          <button type="button" class="seg-btn" data-status="all" aria-selected="true">全部 <span class="seg-count" data-log-count="all">0</span></button>
+          <button type="button" class="seg-btn" data-status="success" aria-selected="false">已送达 <span class="seg-count" data-log-count="success">0</span></button>
+          <button type="button" class="seg-btn" data-status="failed" aria-selected="false">失败 <span class="seg-count" data-log-count="failed">0</span></button>
+        </div>
+
+        <div class="toolbar-controls">
+          <label class="search-field">
+            <span data-icon="search"></span>
+            <input type="search" id="logs-search" placeholder="筛选标的或消息内容" aria-label="搜索提醒记录">
+          </label>
+          <label class="select-field">
+            <span class="sr-only">提醒类型</span>
+            <select id="logs-type-filter" aria-label="提醒类型">
+              <option value="all">全部类型</option>
+              <option value="take_profit">止盈提醒</option>
+              <option value="stop_loss">止损提醒</option>
+              <option value="ladder">阶梯提醒</option>
+              <option value="periodic">定时汇报</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <section class="surface-card" aria-live="polite">
+        <div id="logs-content">
+          <div class="empty-box">
+            <span class="spinner" aria-hidden="true"></span>
+            <p class="empty-title">正在读取提醒记录…</p>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- View 3: Settings -->
+    <section id="view-settings" class="view" aria-label="系统设置" hidden>
+      <div class="view-bar">
+        <div class="view-title-group">
+          <h1>系统设置</h1>
+          <span class="view-meta">币安只读连接、提醒渠道与默认监控周期</span>
+        </div>
+      </div>
+
+      <div id="settings-error" class="banner banner-error" role="alert" hidden></div>
+      <div id="settings-loading" class="surface-card">
+        <div class="empty-box">
+          <span class="spinner" aria-hidden="true"></span>
+          <p class="empty-title">正在读取配置…</p>
+        </div>
+      </div>
+
+      <div id="settings-content" class="settings-grid" hidden>
+        <aside class="settings-nav" aria-label="设置分组">
+          <a href="#sec-binance" class="settings-anchor is-active" data-anchor="sec-binance">币安账户</a>
+          <a href="#sec-notify" class="settings-anchor" data-anchor="sec-notify">提醒渠道</a>
+          <a href="#sec-defaults" class="settings-anchor" data-anchor="sec-defaults">监控偏好</a>
+          <p class="settings-security-note">密钥仅保存于服务端数据库，不写入浏览器存储；留空表示保留原值。</p>
+        </aside>
+
+        <div class="settings-stack">
+          <!-- Section 1: Binance Credentials (Independent form) -->
+          <section id="sec-binance" class="surface-card settings-card">
+            <div class="card-head">
+              <div>
+                <h2>币安只读账户</h2>
+                <p>用于同步现货、资金与股票持仓及实时报价，仅需只读权限。</p>
+              </div>
+              <span id="binance-status" class="tag tag-neutral">未读取</span>
+            </div>
+
+            <div class="card-body">
+              <div class="kv-row">
+                <div>
+                  <span class="kv-label">当前 API Key</span>
+                  <span class="kv-val numeric" id="binance-key-masked">未配置</span>
+                </div>
+                <div class="inline-actions">
+                  <button type="button" class="btn btn-sm" data-test="binance">测试连接</button>
+                  <button type="button" class="btn btn-sm" id="toggle-binance-edit" aria-expanded="false" aria-controls="binance-edit-panel">更换凭据</button>
+                </div>
+              </div>
+              <p class="inline-feedback" id="test-binance" role="status"></p>
+
+              <div id="binance-edit-panel" class="sub-panel" hidden>
+                <form id="binance-form" autocomplete="off">
+                  <div class="field-grid">
+                    <div class="field">
+                      <label for="new-binance-key">新 API Key</label>
+                      <input id="new-binance-key" type="password" autocomplete="new-password" pattern="[A-Za-z0-9]{64}" minlength="64" maxlength="64" required placeholder="64 位字母数字">
+                    </div>
+                    <div class="field">
+                      <label for="new-binance-secret">新 API Secret</label>
+                      <input id="new-binance-secret" type="password" autocomplete="new-password" pattern="[A-Za-z0-9]{64}" minlength="64" maxlength="64" required placeholder="64 位字母数字">
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="current-binance-secret">当前 API Secret</label>
+                    <input id="current-binance-secret" type="password" autocomplete="new-password" placeholder="远程更换时必填；本机首次配置可留空">
+                  </div>
+                  <div id="binance-save-error" class="banner banner-error" role="alert" hidden></div>
+                  <div class="sub-panel-actions">
+                    <button type="button" class="btn btn-sm" id="cancel-binance-edit">取消</button>
+                    <button type="submit" class="btn btn-sm btn-primary" id="save-binance">验证并更新</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </section>
+
+          <!-- Main Settings Form -->
+          <form id="settings-form" class="settings-form">
+            <section id="sec-notify" class="surface-card settings-card">
+              <div class="card-head">
+                <div>
+                  <h2>提醒渠道</h2>
+                  <p>触及止盈、止损、阶梯收益或定时巡检时向以下渠道推送卡片。</p>
+                </div>
+              </div>
+
+              <div class="card-body">
+                <div class="field">
+                  <label for="feishu_webhook_url">飞书 Webhook</label>
+                  <div class="input-with-btn">
+                    <input id="feishu_webhook_url" name="feishu_webhook_url" type="url" autocomplete="off" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/…">
+                    <button type="button" class="btn btn-sm" data-test="feishu">测试推送</button>
+                  </div>
+                  <p class="inline-feedback" id="test-feishu" role="status"></p>
+                </div>
+
+                <div class="field">
+                  <label for="wecom_webhook_url">企业微信 Webhook</label>
+                  <div class="input-with-btn">
+                    <input id="wecom_webhook_url" name="wecom_webhook_url" type="url" autocomplete="off" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…">
+                    <button type="button" class="btn btn-sm" data-test="wecom">测试推送</button>
+                  </div>
+                  <p class="inline-feedback" id="test-wecom" role="status"></p>
+                </div>
+
+                <details class="disclosure">
+                  <summary>
+                    <span>飞书双向机器人（可选）</span>
+                    <span id="feishu-bot-badge" class="tag tag-neutral">未配置</span>
+                  </summary>
+                  <div class="disclosure-body">
+                    <p class="field-hint">配置后可在飞书私聊或群内发送「持仓」「开启保本」「止损 245」「止盈 260」快捷调整风控。</p>
+                    <div class="field-grid">
+                      <div class="field">
+                        <label for="feishu_app_id">App ID</label>
+                        <input id="feishu_app_id" name="feishu_app_id" autocomplete="off" placeholder="cli_xxxxxxxx">
+                      </div>
+                      <div class="field">
+                        <label for="feishu_app_secret">App Secret</label>
+                        <input id="feishu_app_secret" name="feishu_app_secret" type="password" autocomplete="new-password" placeholder="留空保留已保存密钥">
+                      </div>
+                    </div>
+                    <div class="inline-test-row">
+                      <button type="button" class="btn btn-sm" data-test="feishu_bot">测试应用连接</button>
+                      <span class="inline-feedback" id="test-feishu_bot" role="status"></span>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </section>
+
+            <section id="sec-defaults" class="surface-card settings-card">
+              <div class="card-head">
+                <div>
+                  <h2>默认监控偏好</h2>
+                  <p>新同步或手动新增的持仓将继承此处周期，单笔持仓仍可单独覆盖。</p>
+                </div>
+              </div>
+
+              <div class="card-body">
+                <div class="field">
+                  <label for="default_check_interval_hours">默认定时汇报周期（小时）</label>
+                  <div class="preset-input-row">
+                    <input id="default_check_interval_hours" name="default_check_interval_hours" type="number" min="0" max="168" step="any" required>
+                    <div class="chip-group" data-preset-for="default_check_interval_hours" role="group" aria-label="快捷周期选择">
+                      <button type="button" class="chip" data-value="0">关闭</button>
+                      <button type="button" class="chip" data-value="1">1h</button>
+                      <button type="button" class="chip" data-value="4">4h</button>
+                      <button type="button" class="chip" data-value="8">8h</button>
+                      <button type="button" class="chip" data-value="24">24h</button>
+                    </div>
+                  </div>
+                  <p class="field-hint">设为 0 仅关闭定期播报，不影响止盈、止损与阶梯提醒。</p>
+                </div>
+
+                <details class="disclosure">
+                  <summary><span>高级网络参数</span></summary>
+                  <div class="disclosure-body">
+                    <div class="field">
+                      <label for="binance_mcp_url">币安 MCP 地址</label>
+                      <input id="binance_mcp_url" name="binance_mcp_url" type="url" autocomplete="off">
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </section>
+
+            <div id="settings-dirty-bar" class="dirty-bar" hidden>
+              <span id="save-status" role="status">有未保存的更改</span>
+              <div class="dirty-actions">
+                <button type="button" class="btn btn-sm" id="reset-settings">还原</button>
+                <button type="submit" class="btn btn-sm btn-primary" id="save-settings">保存更改</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <footer class="shell-footer">
+      <span>八角持仓监控 · 只读行情监控，不执行交易</span>
+    </footer>
+  </main>
+
+  <!-- Right Slide-over Drawer: Add / Edit Position -->
+  <dialog id="position-drawer" class="drawer" aria-labelledby="position-drawer-title">
+    <form id="position-form" class="drawer-form">
+      <div class="drawer-head">
+        <div>
+          <h2 id="position-drawer-title">添加持仓</h2>
+          <p id="position-drawer-sub" class="drawer-sub"></p>
+        </div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="关闭抽屉">
+          <span data-icon="close"></span>
+        </button>
+      </div>
+
+      <div class="drawer-body">
+        <div id="position-save-error" class="banner banner-error" role="alert" hidden></div>
+
+        <div class="form-group">
+          <h3 class="form-group-title">持仓基础信息</h3>
+          <div class="field">
+            <label for="position-symbol">标的</label>
+            <select id="position-symbol" required></select>
+            <p id="position-symbol-note" class="field-hint"></p>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label id="position-cost-label" for="position-cost">买入成本</label>
+              <input id="position-cost" type="number" min="0" step="any" required inputmode="decimal" placeholder="每单位买入均价">
+            </div>
+            <div class="field">
+              <label for="position-cost-currency">成本币种</label>
+              <select id="position-cost-currency">
+                <option value="USD">USD</option>
+                <option value="USDT">USDT</option>
+                <option value="USDC">USDC</option>
+              </select>
+            </div>
+          </div>
+          <p id="position-cost-note" class="field-hint"></p>
+
+          <div class="field">
+            <label for="position-quantity">持有数量</label>
+            <input id="position-quantity" type="number" min="0" step="any" required inputmode="decimal" placeholder="实际持有数量">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <h3 class="form-group-title">风控阈值与提醒</h3>
+          <div class="field-grid">
+            <div class="field">
+              <div class="label-row">
+                <label id="position-target-label" for="position-target">止盈价（可选）</label>
+                <span id="position-target-pct" class="delta-preview numeric"></span>
+              </div>
+              <input id="position-target" type="number" min="0" step="any" inputmode="decimal" placeholder="留空不设止盈">
+            </div>
+            <div class="field">
+              <div class="label-row">
+                <label id="position-stop-label" for="position-stop">止损价（可选）</label>
+                <span id="position-stop-pct" class="delta-preview numeric"></span>
+              </div>
+              <input id="position-stop" type="number" min="0" step="any" inputmode="decimal" placeholder="留空不设止损">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="position-ladder">阶梯涨幅提醒（%，可选）</label>
+            <input id="position-ladder" type="text" placeholder="逗号分隔，例如 3, 5, 10">
+            <div class="chip-group" role="group" aria-label="快捷阶梯模板" id="ladder-presets">
+              <button type="button" class="chip" data-ladder="2, 5, 8">+2 / 5 / 8%</button>
+              <button type="button" class="chip" data-ladder="5, 10, 20">+5 / 10 / 20%</button>
+              <button type="button" class="chip" data-ladder="">清空</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="position-interval">定时汇报周期（小时）</label>
+            <div class="preset-input-row">
+              <input id="position-interval" type="number" min="0" max="168" step="any" required>
+              <div class="chip-group" data-preset-for="position-interval" role="group" aria-label="快捷汇报周期">
+                <button type="button" class="chip" data-value="0">关闭</button>
+                <button type="button" class="chip" data-value="1">1h</button>
+                <button type="button" class="chip" data-value="4">4h</button>
+                <button type="button" class="chip" data-value="12">12h</button>
+              </div>
+            </div>
+            <p class="field-hint">0 仅关闭定期汇报，止盈止损与阶梯提醒仍每 30 秒扫描。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-foot">
+        <button type="button" class="btn" data-close-dialog>取消</button>
+        <button type="submit" class="btn btn-primary" id="save-position">保存持仓</button>
+      </div>
     </form>
   </dialog>
-  <dialog id="detail-dialog" class="detail-dialog" aria-labelledby="detail-title"><div class="dialog-header"><div><span id="detail-eyebrow" class="eyebrow">RESEARCH NOTE</span><h2 id="detail-title">研究详情</h2></div><button type="button" class="icon-button" data-close-dialog aria-label="关闭详情窗口"><span data-icon="close"></span></button></div><div id="detail-content" class="dialog-body"></div><div id="detail-actions" class="dialog-footer"></div></dialog>
-  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title"><div class="dialog-header"><h2 id="confirm-title">确认操作</h2></div><p id="confirm-message" class="dialog-body"></p><div class="dialog-footer"><button type="button" class="button" id="confirm-cancel">取消</button><button type="button" class="button danger" id="confirm-accept">确认</button></div></dialog>
-  <div id="notifications" class="notifications" aria-live="polite" aria-relevant="additions"></div>
-  <noscript><div class="noscript">此工作台需要启用 JavaScript 以连接 API。不会在浏览器禁用脚本时展示虚构数据。</div></noscript>
+
+  <!-- Sync Result Dialog -->
+  <dialog id="sync-dialog" class="modal" aria-labelledby="sync-dialog-title">
+    <div class="modal-head">
+      <h2 id="sync-dialog-title">同步结果明细</h2>
+      <button type="button" class="icon-btn" data-close-dialog aria-label="关闭窗口">
+        <span data-icon="close"></span>
+      </button>
+    </div>
+    <div id="sync-dialog-body" class="modal-body"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-primary" data-close-dialog>知道了</button>
+    </div>
+  </dialog>
+
+  <!-- Confirmation Modal -->
+  <dialog id="confirm-dialog" class="modal modal-sm" aria-labelledby="confirm-title">
+    <div class="modal-head">
+      <h2 id="confirm-title">确认操作</h2>
+    </div>
+    <p id="confirm-message" class="modal-body"></p>
+    <div class="modal-foot">
+      <button type="button" class="btn" id="confirm-cancel">取消</button>
+      <button type="button" class="btn btn-danger" id="confirm-accept">确认</button>
+    </div>
+  </dialog>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite" aria-relevant="additions"></div>
+  <noscript><div class="noscript-bar">需要启用 JavaScript 才能连接后端监控服务。</div></noscript>
 </body>
 </html>
