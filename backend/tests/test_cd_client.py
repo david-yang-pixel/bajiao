@@ -17,7 +17,6 @@ def env():
         "DEPLOY_SSH_KEY": "fixture-only-private-key\nnot-a-real-private-key",
         "DEPLOY_KNOWN_HOSTS": "deploy.example.test ssh-ed25519 fixture-host-key",
         "IMAGE_DIGEST": "ghcr.io/david-yang-pixel/bajiao@sha256:" + "b" * 64,
-        "AGENT_IMAGE_DIGEST": "ghcr.io/david-yang-pixel/bajiao-agent@sha256:" + "c" * 64,
         "GITHUB_SHA": "a" * 40,
         "GITHUB_ACTOR": "david-yang-pixel",
         "GHCR_TOKEN": "ghs_private_fixture_token",
@@ -39,7 +38,6 @@ def test_build_request_has_exact_schema(env):
     assert cd_client.build_request(env) == {
         "revision": "a" * 40,
         "image": "ghcr.io/david-yang-pixel/bajiao@sha256:" + "b" * 64,
-        "agent_image": "ghcr.io/david-yang-pixel/bajiao-agent@sha256:" + "c" * 64,
         "registry_user": "david-yang-pixel",
         "registry_token": "ghs_private_fixture_token",
         "run_number": 42,
@@ -52,10 +50,19 @@ def test_bot_actor_is_valid(env):
     assert cd_client.build_request(env)["registry_user"] == "dependabot[bot]"
 
 
-@pytest.mark.parametrize("name", [
-    "DEPLOY_HOST", "DEPLOY_SSH_KEY", "DEPLOY_KNOWN_HOSTS", "IMAGE_DIGEST",
-    "AGENT_IMAGE_DIGEST", "GITHUB_SHA", "GITHUB_ACTOR", "GHCR_TOKEN", "GITHUB_RUN_NUMBER",
-])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "DEPLOY_HOST",
+        "DEPLOY_SSH_KEY",
+        "DEPLOY_KNOWN_HOSTS",
+        "IMAGE_DIGEST",
+        "GITHUB_SHA",
+        "GITHUB_ACTOR",
+        "GHCR_TOKEN",
+        "GITHUB_RUN_NUMBER",
+    ],
+)
 @pytest.mark.parametrize("missing", [None, "", " \n\t"])
 def test_missing_required_values_never_start_ssh(env, name, missing):
     if missing is None:
@@ -66,40 +73,37 @@ def test_missing_required_values_never_start_ssh(env, name, missing):
         cd_client.deploy(env)
 
 
-@pytest.mark.parametrize("name,value", [
-    ("GITHUB_SHA", "a" * 39),
-    ("GITHUB_SHA", "a" * 41),
-    ("GITHUB_SHA", "A" * 40),
-    ("GITHUB_SHA", "g" * 40),
-    ("GITHUB_SHA", "a" * 40 + "\n"),
-    ("IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao:latest"),
-    ("IMAGE_DIGEST", "sha256:" + "b" * 64),
-    ("IMAGE_DIGEST", "ghcr.io/other/bajiao@sha256:" + "b" * 64),
-    ("IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao@sha256:" + "B" * 64),
-    ("IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao@sha256:" + "b" * 63),
-    ("IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao@sha256:" + "b" * 65),
-    ("IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao@sha256:" + "b" * 64 + "\n"),
-    ("AGENT_IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao-agent:latest"),
-    ("AGENT_IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao@sha256:" + "c" * 64),
-    ("AGENT_IMAGE_DIGEST", "ghcr.io/other/bajiao-agent@sha256:" + "c" * 64),
-    ("AGENT_IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao-agent@sha256:" + "C" * 64),
-    ("AGENT_IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao-agent@sha256:" + "c" * 63),
-    ("AGENT_IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao-agent@sha256:" + "c" * 64 + "\n"),
-    ("GITHUB_ACTOR", "-option"),
-    ("GITHUB_ACTOR", "user\nother"),
-    ("GITHUB_ACTOR", "user;command"),
-    ("GHCR_TOKEN", "token\nsecret"),
-    ("GHCR_TOKEN", "token\0secret"),
-    ("GHCR_TOKEN", "token secret"),
-    ("GITHUB_RUN_NUMBER", "0"),
-    ("GITHUB_RUN_NUMBER", "-1"),
-    ("GITHUB_RUN_NUMBER", "+1"),
-    ("GITHUB_RUN_NUMBER", "01"),
-    ("GITHUB_RUN_NUMBER", "1.0"),
-    ("GITHUB_RUN_NUMBER", "１"),
-    ("GITHUB_RUN_NUMBER", "1\n"),
-    ("GITHUB_RUN_NUMBER", "1;command"),
-])
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("GITHUB_SHA", "a" * 39),
+        ("GITHUB_SHA", "a" * 41),
+        ("GITHUB_SHA", "A" * 40),
+        ("GITHUB_SHA", "g" * 40),
+        ("GITHUB_SHA", "a" * 40 + "\n"),
+        ("IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao:latest"),
+        ("IMAGE_DIGEST", "sha256:" + "b" * 64),
+        ("IMAGE_DIGEST", "ghcr.io/other/bajiao@sha256:" + "b" * 64),
+        ("IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao@sha256:" + "B" * 64),
+        ("IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao@sha256:" + "b" * 63),
+        ("IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao@sha256:" + "b" * 65),
+        ("IMAGE_DIGEST", "ghcr.io/david-yang-pixel/bajiao@sha256:" + "b" * 64 + "\n"),
+        ("GITHUB_ACTOR", "-option"),
+        ("GITHUB_ACTOR", "user\nother"),
+        ("GITHUB_ACTOR", "user;command"),
+        ("GHCR_TOKEN", "token\nsecret"),
+        ("GHCR_TOKEN", "token\0secret"),
+        ("GHCR_TOKEN", "token secret"),
+        ("GITHUB_RUN_NUMBER", "0"),
+        ("GITHUB_RUN_NUMBER", "-1"),
+        ("GITHUB_RUN_NUMBER", "+1"),
+        ("GITHUB_RUN_NUMBER", "01"),
+        ("GITHUB_RUN_NUMBER", "1.0"),
+        ("GITHUB_RUN_NUMBER", "１"),
+        ("GITHUB_RUN_NUMBER", "1\n"),
+        ("GITHUB_RUN_NUMBER", "1;command"),
+    ],
+)
 def test_malformed_request_values(env, name, value):
     env[name] = value
     with pytest.raises(ValueError, match=name):
@@ -108,44 +112,47 @@ def test_malformed_request_values(env, name, value):
         cd_client.deploy(env)
 
 
-@pytest.mark.parametrize("name,value", [
-    ("DEPLOY_HOST", "-oProxyCommand=command"),
-    ("DEPLOY_HOST", "user@host"),
-    ("DEPLOY_HOST", "ssh://host"),
-    ("DEPLOY_HOST", "host:22"),
-    ("DEPLOY_HOST", "host other"),
-    ("DEPLOY_HOST", "host\nother"),
-    ("DEPLOY_HOST", "host;command"),
-    ("DEPLOY_HOST", "$(command)"),
-    ("DEPLOY_HOST", "host/other"),
-    ("DEPLOY_HOST", "bad..host"),
-    ("DEPLOY_HOST", "bad.."),
-    ("DEPLOY_HOST", ".host"),
-    ("DEPLOY_HOST", "bad-.host"),
-    ("DEPLOY_HOST", "999.999.999.999"),
-    ("DEPLOY_HOST", "a" * 64 + ".test"),
-    ("DEPLOY_HOST", "fe80::1%eth0"),
-    ("DEPLOY_USER", ""),
-    ("DEPLOY_USER", "-root"),
-    ("DEPLOY_USER", "root@host"),
-    ("DEPLOY_USER", "root other"),
-    ("DEPLOY_USER", "root;command"),
-    ("DEPLOY_USER", "root\n"),
-    ("DEPLOY_USER", "$(command)"),
-    ("DEPLOY_PORT", ""),
-    ("DEPLOY_PORT", "0"),
-    ("DEPLOY_PORT", "65536"),
-    ("DEPLOY_PORT", "99999999999999999999"),
-    ("DEPLOY_PORT", "-22"),
-    ("DEPLOY_PORT", "+22"),
-    ("DEPLOY_PORT", "22 -oProxyCommand=command"),
-    ("DEPLOY_PORT", "22;command"),
-    ("DEPLOY_PORT", "22\n"),
-    ("DEPLOY_PORT", "２２"),
-    ("DEPLOY_PORT", "22.0"),
-    ("DEPLOY_SSH_KEY", "key\0data"),
-    ("DEPLOY_KNOWN_HOSTS", "host\0data"),
-])
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("DEPLOY_HOST", "-oProxyCommand=command"),
+        ("DEPLOY_HOST", "user@host"),
+        ("DEPLOY_HOST", "ssh://host"),
+        ("DEPLOY_HOST", "host:22"),
+        ("DEPLOY_HOST", "host other"),
+        ("DEPLOY_HOST", "host\nother"),
+        ("DEPLOY_HOST", "host;command"),
+        ("DEPLOY_HOST", "$(command)"),
+        ("DEPLOY_HOST", "host/other"),
+        ("DEPLOY_HOST", "bad..host"),
+        ("DEPLOY_HOST", "bad.."),
+        ("DEPLOY_HOST", ".host"),
+        ("DEPLOY_HOST", "bad-.host"),
+        ("DEPLOY_HOST", "999.999.999.999"),
+        ("DEPLOY_HOST", "a" * 64 + ".test"),
+        ("DEPLOY_HOST", "fe80::1%eth0"),
+        ("DEPLOY_USER", ""),
+        ("DEPLOY_USER", "-root"),
+        ("DEPLOY_USER", "root@host"),
+        ("DEPLOY_USER", "root other"),
+        ("DEPLOY_USER", "root;command"),
+        ("DEPLOY_USER", "root\n"),
+        ("DEPLOY_USER", "$(command)"),
+        ("DEPLOY_PORT", ""),
+        ("DEPLOY_PORT", "0"),
+        ("DEPLOY_PORT", "65536"),
+        ("DEPLOY_PORT", "99999999999999999999"),
+        ("DEPLOY_PORT", "-22"),
+        ("DEPLOY_PORT", "+22"),
+        ("DEPLOY_PORT", "22 -oProxyCommand=command"),
+        ("DEPLOY_PORT", "22;command"),
+        ("DEPLOY_PORT", "22\n"),
+        ("DEPLOY_PORT", "２２"),
+        ("DEPLOY_PORT", "22.0"),
+        ("DEPLOY_SSH_KEY", "key\0data"),
+        ("DEPLOY_KNOWN_HOSTS", "host\0data"),
+    ],
+)
 def test_malformed_connection_values_never_start_ssh(env, name, value):
     env[name] = value
     with pytest.raises(ValueError, match=name):

@@ -4,38 +4,27 @@ import json
 import logging
 import math
 import time
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 import aiosqlite
 
 from backend.app.config import DEFAULT_CHECK_INTERVAL_HOURS, settings
 from backend.app.services.binance_client import BinanceClient, position_market
 from backend.app.services.notification import NotificationService
-from backend.app.services.quant_screener import QuantScreener
-from backend.app.services.analysis_agent import AnalysisAgent
 
 logger = logging.getLogger(__name__)
 
 
-VIEW_LABELS = {'hold': '持有', 'reduce': '减仓', 'exit': '离场'}
-
-
 class PositionMonitor:
-    """Price-risk alerts first; optional 2–4 week AI supplements run separately."""
+    """Monitors active holdings and delivers threshold, ladder, and periodic alerts."""
 
     def __init__(
         self,
         binance_client: Optional[BinanceClient] = None,
         notification_service: Optional[NotificationService] = None,
-        quant_screener: Optional[QuantScreener] = None,
-        analysis_agent: Optional[AnalysisAgent] = None,
         db_path: Optional[str] = None,
-        trend_provider: Optional[Callable[[str], Awaitable[Optional[Dict[str, Any]]]]] = None,
     ):
         self.binance_client = binance_client or BinanceClient()
         self.notification_service = notification_service or NotificationService()
-        self.quant_screener = quant_screener
-        self.analysis_agent = analysis_agent
-        self.trend_provider = trend_provider
         self._db_path = db_path
         self._last_alert_times: Dict[str, float] = {}
         self._last_periodic_times: Dict[int, float] = {}
@@ -43,7 +32,6 @@ class PositionMonitor:
         self._periodic_started_times: Dict[int, float] = {}
         self._achieved_milestones: Set[str] = set()
         self._position_locks: Dict[int, asyncio.Lock] = {}
-        self._supplement_tasks: Dict[int, asyncio.Task] = {}
         self._closed = False
         self.cooldown_seconds = 1800
 
@@ -73,7 +61,11 @@ class PositionMonitor:
             return positions
 
     async def log_alert(
-        self, position_id: int, symbol: str, message: str, alert_type: str,
+        self,
+        position_id: int,
+        symbol: str,
+        message: str,
+        alert_type: str,
         status: str = "success",
     ):
         """Record delivery outcome; failed attempts never count as milestones."""
@@ -163,7 +155,7 @@ class PositionMonitor:
             return None
 
     async def check_single_position(self, pos: Dict[str, Any], force_periodic: bool = False) -> List[str]:
-        """Serialize checks per position, without ever awaiting AI analysis."""
+        """Serialize checks per position."""
         pos_id = pos["id"]
         lock = self._position_locks.setdefault(pos_id, asyncio.Lock())
         previous_periodic = self._last_periodic_times.get(pos_id)
@@ -178,8 +170,7 @@ class PositionMonitor:
                 return []
 
     async def _check_single_position(self, pos: Dict[str, Any], force_periodic: bool) -> List[str]:
-        triggered = []
-        notes = []
+        triggered: List[str] = []
         pos_id = pos["id"]
         symbol = pos["symbol"]
         if not pos.get("is_active", True):
@@ -188,8 +179,8 @@ class PositionMonitor:
         if buy_price is None or buy_price <= 0:
             logger.warning("Invalid cost price for pos %s", pos_id)
             return triggered
-        quote_currency = position_market(symbol)['quote_currency']
-        if (pos.get('cost_currency') or quote_currency) != quote_currency:
+        quote_currency = position_market(symbol)["quote_currency"]
+        if (pos.get("cost_currency") or quote_currency) != quote_currency:
             return triggered  # No implicit USD/stablecoin conversion in return alerts.
         qty = self._finite_float(pos.get("quantity")) or 0.0
         try:
@@ -211,15 +202,27 @@ class PositionMonitor:
 
         async def deliver(alert_type, note, key=None, label=None):
             try:
-                success = bool(await self.notification_service.send_position_alert(
-                    symbol, buy_price, curr_price, pnl_pct, alert_type, note,
-                    pnl_usd=pnl_usd,
-                ))
+                success = bool(
+                    await self.notification_service.send_position_alert(
+                        symbol,
+                        buy_price,
+                        curr_price,
+                        pnl_pct,
+                        alert_type,
+                        note,
+                        pnl_usd=pnl_usd,
+                    )
+                )
             except Exception:
                 success = False
             try:
-                await self.log_alert(pos_id, symbol, note, alert_type,
-                                     status="success" if success else "failed")
+                await self.log_alert(
+                    pos_id,
+                    symbol,
+                    note,
+                    alert_type,
+                    status="success" if success else "failed",
+                )
             except Exception:
                 logger.warning("Unable to record alert outcome for pos %s", pos_id)
             if not success:
@@ -231,7 +234,6 @@ class PositionMonitor:
             if alert_type == "periodic":
                 self._last_periodic_times[pos_id] = time.time()
             triggered.append(label or alert_type)
-            notes.append(note)
 
         # Threshold reset semantics intentionally remain unchanged.
         tp_price = self._finite_float(pos.get("take_profit_price"))
@@ -253,17 +255,29 @@ class PositionMonitor:
                 self.reset_milestone(key)
 
         # Ladder values remain percentage points, e.g. 2.0 means +2%, not +200%.
-        ladder_alerts = sorted({step for value in (pos.get("ladder_alerts") or [])
-                                if (step := self._finite_float(value)) is not None and step > 0})
+        ladder_alerts = sorted(
+            {
+                step
+                for value in (pos.get("ladder_alerts") or [])
+                if (step := self._finite_float(value)) is not None and step > 0
+            }
+        )
         for step_val in ladder_alerts:
             if pnl_pct >= step_val:
                 key = f"{pos_id}:ladder:{step_val:.1f}"
                 if not await self.is_milestone_achieved(pos_id, key, "ladder", f"%+{step_val:.1f}%"):
-                    await deliver("ladder", f"收益率达成阶梯目标 +{step_val:.1f}%",
-                                  key, f"ladder_{step_val}")
+                    await deliver(
+                        "ladder",
+                        f"收益率达成阶梯目标 +{step_val:.1f}%",
+                        key,
+                        f"ladder_{step_val}",
+                    )
 
         raw_interval = pos.get("check_interval_hours")
-        interval_hours = self._finite_float(DEFAULT_CHECK_INTERVAL_HOURS if raw_interval is None else raw_interval) or 0.0
+        interval_hours = (
+            self._finite_float(DEFAULT_CHECK_INTERVAL_HOURS if raw_interval is None else raw_interval)
+            or 0.0
+        )
         is_periodic_due = False
         if interval_hours > 0:
             now = time.time()
@@ -287,90 +301,11 @@ class PositionMonitor:
                 interval_str = f"每 {interval_hours:.1f} 小时"
             await deliver("periodic", f"定时巡检汇报（周期: {interval_str}）")
 
-        # Schedule only after risk notifications; no AI work runs in this check.
-        if triggered and pos.get("include_ai_analysis"):
-            self._schedule_supplement(pos_id, symbol, buy_price, curr_price, "; ".join(notes))
         return triggered
 
-    def _schedule_supplement(self, pos_id: int, symbol: str, buy_price: float,
-                             curr_price: float, note: str):
-        existing = self._supplement_tasks.get(pos_id)
-        if self._closed or (existing is not None and not existing.done()):
-            return
-        task = asyncio.create_task(self._send_supplement(pos_id, symbol, buy_price, curr_price, note))
-        self._supplement_tasks[pos_id] = task
-
-        def done(completed):
-            if self._supplement_tasks.get(pos_id) is completed:
-                self._supplement_tasks.pop(pos_id, None)
-
-        task.add_done_callback(done)
-
-    async def _send_supplement(self, pos_id: int, symbol: str, buy_price: float,
-                               curr_price: float, note: str):
-        try:
-            analysis = await self.get_symbol_trend_analysis(symbol)
-            if not analysis or self._closed:
-                return
-            content = (
-                f"AI 持仓复核 | Binance 标的: {symbol}\n"
-                f"持有周期: 1 周以内\n"
-                f"观点: {VIEW_LABELS.get(analysis.get('view'), '暂无')}\n"
-                f"提醒原因: {note}\n"
-                f"价格基准 (price basis): Binance 代币报价；买入成本 ${buy_price:.2f}；"
-                f"风险提醒时现价 ${curr_price:.2f}\n"
-                f"分析价格基准: {analysis.get('price_basis') or 'Binance 代币报价（非正股报价）'}\n"
-                f"分析理由 (reason): {analysis.get('reason') or '暂无'}\n"
-                f"研判目标价: {analysis.get('target_price') or '--'} | "
-                f"防守止损价: {analysis.get('stop_loss_price') or '--'}\n"
-                "补充分析不改变已发送的风险提醒。"
-            )
-            # Re-read authoritative state after AI completes, not the scan snapshot.
-            async with aiosqlite.connect(self.db_path) as db:
-                cursor = await db.execute(
-                    "SELECT 1 FROM positions WHERE id = ? AND symbol = ? AND is_active = 1",
-                    (pos_id, symbol),
-                )
-                active = await cursor.fetchone()
-            if active and not self._closed:
-                if not await self.notification_service.send_text(content):
-                    logger.warning("Analysis supplement delivery failed for pos %s", pos_id)
-        except Exception:
-            logger.warning("Analysis supplement failed for pos %s", pos_id)
-
     async def close(self):
-        """Stop accepting supplements and cancel/join every outstanding AI task."""
+        """Mark the monitor closed during application shutdown."""
         self._closed = True
-        tasks = list(self._supplement_tasks.values())
-        for task in tasks:
-            task.cancel()
-        if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)
-        self._supplement_tasks.clear()
-
-    async def get_symbol_trend_analysis(self, symbol: str) -> Optional[Dict[str, Any]]:
-        """Use the swing provider when wired, retaining the legacy manual API."""
-        if self.trend_provider is not None:
-            return await self.trend_provider(symbol)
-        if not self.quant_screener or not self.analysis_agent:
-            return None
-        try:
-            klines = await self.binance_client.get_klines(symbol, interval="1d", limit=40)
-            if not klines or len(klines) < 5:
-                klines = await self.binance_client.get_klines(symbol, interval="1h", limit=40)
-            if not klines:
-                return None
-            df = self.quant_screener.calculate_indicators(klines)
-            scored = self.quant_screener.score_stock(df)
-            return await self.analysis_agent.analyze_candidate(
-                symbol=symbol,
-                score=scored.get("score", 0),
-                signals=scored.get("signals", []),
-                metrics=scored.get("metrics", {}),
-            )
-        except Exception:
-            logger.warning("Unable to generate AI trend analysis")
-            return None
 
     async def scan_all_positions(self, force_periodic: bool = False):
         """Scan active positions; one broken position cannot abort the others."""
