@@ -35,6 +35,23 @@ async def test_symbols_endpoint_falls_back_to_builtin_list(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_index_html_cache_busts_static_assets():
+    import re
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        res = await ac.get("/")
+        assert res.status_code == 200
+        assert "no-store" in res.headers.get("cache-control", "")
+        css_match = re.search(r'href="\.(/styles\.css\?v=[0-9a-f]{10})"', res.text)
+        js_match = re.search(r'src="\.(/app\.js\?v=[0-9a-f]{10})"', res.text)
+        assert css_match and js_match
+        css_res = await ac.get(css_match.group(1))
+        js_res = await ac.get(js_match.group(1))
+        assert css_res.status_code == 200 and "immutable" in css_res.headers.get("cache-control", "")
+        assert js_res.status_code == 200 and "immutable" in js_res.headers.get("cache-control", "")
+
+
+@pytest.mark.asyncio
 async def test_ai_analysis_endpoints_removed():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:

@@ -2,18 +2,20 @@ import asyncio
 import base64
 import binascii
 from contextlib import asynccontextmanager
+import hashlib
 import hmac
 import json
 import logging
 import math
 import os
+from pathlib import Path
 import time
 from typing import Any, Dict, List
 import aiosqlite
 import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.config import DEFAULT_CHECK_INTERVAL_HOURS, settings
@@ -180,6 +182,11 @@ async def console_access(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    elif request.url.path in ("/styles.css", "/app.js"):
+        if request.query_params.get("v"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
     return response
 
 
@@ -967,5 +974,31 @@ async def feishu_events_callback(request: Request, background_tasks: BackgroundT
 
 # Static Files mount for Web Dashboard
 static_dir = os.path.join(os.path.dirname(__file__), "static")
+
+
+def _asset_version(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:10]
+
+
+def _render_dashboard_index() -> HTMLResponse:
+    root = Path(static_dir)
+    html = (root / "index.html").read_text(encoding="utf-8")
+    css_path = root / "styles.css"
+    js_path = root / "app.js"
+    if css_path.is_file():
+        html = html.replace('href="./styles.css"', f'href="./styles.css?v={_asset_version(css_path)}"', 1)
+    if js_path.is_file():
+        html = html.replace('src="./app.js"', f'src="./app.js?v={_asset_version(js_path)}"', 1)
+    return HTMLResponse(
+        content=html,
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
+
+
 if os.path.exists(static_dir):
+    @app.get("/", include_in_schema=False)
+    @app.get("/index.html", include_in_schema=False)
+    async def dashboard_index():
+        return _render_dashboard_index()
+
     app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
